@@ -42,7 +42,7 @@ double get chaseRange => const [600.0, 900.0, 1900.0][difficulty]; // how far bo
 double get chaseSpeed => const [1.0, 1.08, 1.06][difficulty]; // bot speed while chasing a player
 double get boostNear => const [250.0, 480.0, 420.0][difficulty]; // distance where bots boost
 bool get farBoost => difficulty == 2; // hard bots also boost from far away
-double get botGrowth => const [0.8, 1.25, 3.2][difficulty]; // how fast bots grow when they eat
+double get botGrowth => const [0.8, 1.8, 3.2][difficulty]; // how fast bots grow when they eat
 double get botBoostCost => const [5.0, 5.0, 1.5][difficulty]; // length a bot loses per second of boost
 int get maxHunters => const [1, 2, 5][difficulty]; // how many bots may attack you at the same time
 double get startGrace => const [12.0, 12.0, 10.0][difficulty]; // seconds at the start with no attack
@@ -450,6 +450,7 @@ class Snake {
   double coolT = 0, huntT = 0; // attack cooldown / how long it has been hunting
   bool avoiding = false; // LAG FIX: bot was steering away from a body on its last scan
   double closeT = 0; // HARD: how long this bot has been right in the prey's face
+  double roamT = 0; // MEDIUM: a big newcomer wanders slowly toward the player's area for this many seconds
 
   // LAG FIX: bounding box of the whole body (used to skip far snakes quickly in collisions and drawing)
   double minX = -1e9, minY = -1e9, maxX = 1e9, maxY = 1e9;
@@ -505,6 +506,7 @@ class Snake {
     coolT = 0;
     huntT = 0;
     closeT = 0;
+    roamT = 0;
     avoiding = false;
     angle = rnd.nextDouble() * 2 * pi;
     target = angle;
@@ -910,6 +912,7 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
   void _ai(Snake s, double dt) {
     s.aiTimer -= dt;
     if (s.coolT > 0) s.coolT -= dt;
+    if (s.roamT > 0) s.roamT -= dt;
     final h = s.head;
     s.boosting = false;
 
@@ -1127,6 +1130,10 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
       }
       if (bestFood != null) {
         s.target = atan2(bestFood.pos.dy - h.dy, bestFood.pos.dx - h.dx);
+      } else if (s.roamT > 0) {
+        // roaming newcomer: drifts toward the player's area, but not straight at him
+        final ta = atan2(player.head.dy - h.dy, player.head.dx - h.dx);
+        s.target = ta + (rnd.nextDouble() * 2 - 1) * 1.2;
       } else {
         s.target = s.angle + rnd.nextDouble() * 2 - 1;
       }
@@ -1276,6 +1283,19 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
             s.aggr = newAggr();
             s.shieldT = 3;
             if (difficulty == 2) s.grow(35 + rnd.nextDouble() * 40);
+            if (difficulty == 1 && player.alive && player.len > 150 && rnd.nextDouble() < 0.5) {
+              // MEDIUM: you are big, so half of the new snakes come back big as well (30% - 80% of your size).
+              // Only len is set: the body unrolls naturally while it moves (no instant long wall across the map).
+              final minD = min(2000.0, worldSize * 0.45); // always out of sight
+              Offset far = randomPos();
+              for (int t = 0; t < 40 && (far - player.head).distance < minD; t++) {
+                far = randomPos();
+              }
+              s.reset(far);
+              s.len = min(player.len * (0.3 + rnd.nextDouble() * 0.5), 700.0);
+              s.shieldT = 4;
+              s.roamT = 45; // then it wanders slowly toward your area
+            }
           }
         }
         continue;
@@ -2525,8 +2545,17 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
                     _leaveNet();
                     setState(() => screen = Screen.home);
                   }),
-              Text('Score: ${player.score}   Kills: ${player.kills}',
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('Score: ${player.score}   Kills: ${player.kills}',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                if (role != NetRole.client)
+                  Text('${diffNames[difficulty].toUpperCase()} MODE',
+                      style: TextStyle(
+                          color: [kLime, Colors.amber, kPink][difficulty],
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.w800)),
+              ]),
             ]),
           ),
         ),
