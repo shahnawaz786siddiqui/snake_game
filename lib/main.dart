@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart' as gma;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1714,7 +1715,9 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
                         _dockItem(Icons.tune, kViolet, 'Settings', 'Sound & more', _settingsSheet),
                       ]),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    _youtubeChip(),
+                    const SizedBox(height: 8),
                     const AdBanner(),
                     const SizedBox(height: 6),
                   ]),
@@ -1932,6 +1935,40 @@ class _GamePageState extends State<GamePage> with SingleTickerProviderStateMixin
   void _toast(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // ---------------------------------------------------------------- YouTube channel link (home page)
+  static const _ytUrl = 'https://www.youtube.com/@Centipedes_Feast';
+
+  Future<void> _openYoutube() async {
+    try {
+      final ok = await launchUrl(Uri.parse(_ytUrl), mode: LaunchMode.externalApplication);
+      if (ok) return;
+    } catch (_) {}
+    // could not open a browser / the YouTube app: copy the link instead
+    await Clipboard.setData(const ClipboardData(text: _ytUrl));
+    _toast('Link copied: $_ytUrl');
+  }
+
+  Widget _youtubeChip() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openYoutube,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFFF3D3D).withOpacity(0.7), width: 1.5),
+        ),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.smart_display_rounded, color: Color(0xFFFF3D3D), size: 20),
+          SizedBox(width: 8),
+          Text('YouTube  •  @Centipedes_Feast',
+              style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+        ]),
+      ),
+    );
   }
 
   Future<String> _localIp() async {
